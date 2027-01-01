@@ -1,0 +1,30 @@
+name: Verified Con 0.0.8 preview
+on:
+  push:
+    branches: [test/distribute-con-008]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53171778535
+          artifact-ids: 18422521656
+          merge-multiple: true
+          path: original
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cp original/switch/con-nx2/con-nx2.nro .
+          echo 'b5045688df95ec865752bbe64f4b0392a74fb773e6c65b4a878cedc158563e83  con-nx2.nro' > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          test -d original/upstream-engine
+          test -d original/port-source
+          tar -czf source-and-notices.tar.gz --exclude=switch --exclude=SHA256SUMS -C original .
+          gh release create v0.0.8-experimental --target 71984f75690b1d33d3f49a25d863d42171443cf6 --prerelease --latest=false --title "Con-NX2 0.0.8 experimental" --notes "Switch 2 test build for NUPlay. Live PS Plus sign-in and streaming remain unverified. Includes corresponding engine and port sources. Install con-nx2.nro in /switch/con-nx2/." con-nx2.nro SHA256SUMS source-and-notices.tar.gz
