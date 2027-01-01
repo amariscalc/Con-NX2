@@ -16,6 +16,65 @@
 #include <unistd.h>
 extern void sodium_memzero(void *,size_t);
 static uint64_t millis(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return 0;return (uint64_t)t.tv_sec*1000+t.tv_nsec/1000000;}
+#include "qrcodegen.h"
+static int phone_test(PadState *pad){
+    Framebuffer fb={0};
+    struct sockaddr_in addr={0};
+    addr.sin_len=sizeof(addr);addr.sin_family=AF_INET;
+    addr.sin_addr.s_addr=(uint32_t)gethostid();
+    uint32_t ip=ntohl(addr.sin_addr.s_addr);
+    if((ip>>24)!=10&&(ip>>20)!=0xac1&&(ip>>16)!=0xc0a8)return -1;
+    uint8_t bytes[12];
+    if(R_FAILED(csrngInitialize()))return -1;
+    Result rr=csrngGetRandomBytes(bytes,sizeof(bytes));csrngExit();
+    if(R_FAILED(rr))return -1;
+    char path[25],url[80],request[48],host[16];
+    for(int i=0;i<12;i++)snprintf(path+2*i,3,"%02x",bytes[i]);
+    int fd=socket(AF_INET,SOCK_STREAM,0),rc=-1;
+    if(fd<0)return -1;
+    socklen_t len=sizeof(addr);
+    if(bind(fd,(struct sockaddr *)&addr,len)||listen(fd,3)||getsockname(fd,(struct sockaddr *)&addr,&len)||
+       !inet_ntop(AF_INET,&addr.sin_addr,host,sizeof(host)))goto done;
+    snprintf(url,sizeof(url),"http://%s:%u/%s",host,(unsigned)ntohs(addr.sin_port),path);
+    snprintf(request,sizeof(request),"GET /%s HTTP/1.",path);
+    uint8_t qr[qrcodegen_BUFFER_LEN_FOR_VERSION(6)],tmp[sizeof(qr)];
+    if(!qrcodegen_encodeText(url,tmp,qr,qrcodegen_Ecc_MEDIUM,1,6,qrcodegen_Mask_AUTO,true))goto done;
+    if(R_FAILED(framebufferCreate(&fb,nwindowGetDefault(),1280,720,PIXEL_FORMAT_RGBA_8888,2))||
+       R_FAILED(framebufferMakeLinear(&fb)))goto done;
+    int side=qrcodegen_getSize(qr),scale=700/(side+8);
+    u32 stride=0;uint8_t *pixels=framebufferBegin(&fb,&stride);
+    if(!pixels||stride<5120)goto done;
+    memset(pixels,255,(size_t)stride*720);
+    for(int y=0;y<side;y++)for(int x=0;x<side;x++)if(qrcodegen_getModule(qr,x,y))
+        for(int row=0;row<scale;row++){
+            uint32_t *dst=(uint32_t *)(pixels+((720-side*scale)/2+y*scale+row)*stride)+(1280-side*scale)/2+x*scale;
+            for(int col=0;col<scale;col++)dst[col]=0xff000000u;
+        }
+    framebufferEnd(&fb);
+    uint64_t start=millis();if(!start)goto done;
+    rc=0;
+    while(appletMainLoop()&&millis()-start<120000){
+        padUpdate(pad);if(padGetButtonsDown(pad)&HidNpadButton_Plus)break;
+        struct pollfd p={fd,POLLIN,0};int n=poll(&p,1,60);
+        if(n<0)break;
+        if(!(p.revents&POLLIN))continue;
+        int client=accept(fd,NULL,NULL);if(client<0)continue;
+        p=(struct pollfd){client,POLLIN,0};
+        char buf[512];size_t used=0;uint64_t begin=millis();
+        while(used<sizeof(buf)&&millis()-begin<1200&&poll(&p,1,300)>0){
+            int got=recv(client,buf+used,sizeof(buf)-used,0);if(got<=0)break;
+            used+=(size_t)got;if(memchr(buf,'\n',used))break;
+        }
+        if(used>strlen(request)&&!memcmp(buf,request,strlen(request))){
+            static const char page[]="HTTP/1.1 200 OK\r\nCache-Control: no-store\r\nContent-Type: text/plain; charset=utf-8\r\nConnection: close\r\n\r\nCon-NX2 0.0.9 - Conexion local correcta. Solo prueba de red. No se ha iniciado sesion en PSN.";
+            if(send(client,page,sizeof(page)-1,0)==(int)sizeof(page)-1)rc=1;
+        }
+        close(client);if(rc)break;
+    }
+done:
+    if(fb.has_init)framebufferClose(&fb);
+    close(fd);return rc;
+}
 static int pairing(ConTicket *ticket,PadState *pad,int test,FILE *f){
     unsigned attempts=0,rejected=0;
     uint8_t key[CN_TICKET_KEY]={0};
@@ -60,10 +119,11 @@ done:
     return ok;
 }
 static int choose(PadState *pad){
-    printf("\x1b[2J\x1b[HCon NX2 0.0.8 - experimental\n\nA: Standalone PlayStation sign-in and library (experimental)\nY: Optional desktop-authorized diagnostic\nX: Offline encrypted LAN pairing test\nPLUS: Exit\n\nSign in only in the system Sony browser.\n");
+    printf("\x1b[2J\x1b[HCon NX2 0.0.9 - experimental\n\nA: Standalone PlayStation sign-in and library (experimental)\nB: Phone QR network test (same Wi-Fi, no PSN login, PLUS cancels)\nY: Optional desktop-authorized diagnostic\nX: Offline encrypted LAN pairing test\nPLUS: Exit\n\nSign in only in the system Sony browser.\n");
     while(appletMainLoop()){
         padUpdate(pad);uint64_t b=padGetButtonsDown(pad);
         if(b&HidNpadButton_Plus)return -1;
+        if(b&HidNpadButton_B)return 3;
         if(b&HidNpadButton_A)return 2;
         if(b&HidNpadButton_Y)return 0;
         if(b&HidNpadButton_X)return 1;
@@ -72,7 +132,7 @@ static int choose(PadState *pad){
     return -1;
 }
 static void result_screen(PadState *pad,const char *result){
-    printf("\x1b[2J\x1b[HCon NX2 0.0.8\n\n%s\n\nLog: /switch/con-nx2/client.log\nPLUS: Exit\n",result);
+    printf("\x1b[2J\x1b[HCon NX2 0.0.9\n\n%s\n\nLog: /switch/con-nx2/client.log\nPLUS: Exit\n",result);
     while(appletMainLoop()){
         padUpdate(pad);if(padGetButtonsDown(pad)&HidNpadButton_Plus)break;
         consoleUpdate(NULL);svcSleepThread(16000000);
@@ -172,7 +232,18 @@ int main(void){
     FILE *f=fopen("sdmc:/switch/con-nx2/client.log","w");
     ConTicket *t=calloc(1,sizeof(*t));ConNx2 *s=NULL;ConPlayer *p=NULL;
     int mode=choose(&pad);
-    if(f){fprintf(f,"Con NX2 0.0.8; engine ABI %u; mode %d\n",con_engine_abi_version(),mode);fflush(f);}
+    if(f){fprintf(f,"Con NX2 0.0.9; engine ABI %u; mode %d\n",con_engine_abi_version(),mode);fflush(f);}
+    if(mode==3){
+        int sockets=R_SUCCEEDED(socketInitializeDefault());
+        consoleExit(NULL);
+        int rc=sockets?phone_test(&pad):-1;
+        if(sockets)socketExit();
+        consoleInit(NULL);
+        if(f){fprintf(f,"Phone LAN test result %d\n",rc);fclose(f);}
+        free(t);
+        result_screen(&pad,rc==1?"Phone reached Switch 2. LAN test only. No PSN login.":rc==0?"Phone test cancelled or expired.":"Cannot start phone test. Check Wi-Fi.");
+        consoleExit(NULL);return 0;
+    }
     if(mode==2&&!standalone(&pad,f,t)){
         if(f)fclose(f);
         free(t);consoleExit(NULL);return 0;
