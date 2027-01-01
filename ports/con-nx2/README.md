@@ -322,3 +322,26 @@ The new 25 host OAuth checks and ARM64 C compile passed. Native commerce
 HTTP client, catalog, allocation lifecycle and playback integration remain
 to be implemented. Independent releases will be supplied by
 https://github.com/amariscalc/Con-NX2.
+
+## 0.0.7 — standalone owned-library stage
+
+- 0.0.6 native CI run 53168503115 passed. A now performs the existing
+  account and commerce browser grants and queries the owned library from
+  the Switch using libcurl with TLS peer/host verification and no redirects.
+  Bearer token is held in RAM only; no cookie capture, no credential logging,
+  no PC. Browser callback and cookie continuity still need hardware testing.
+- The first library is deliberately PS5 license candidates, not the full
+  subscription catalog or guaranteed playable cloud games. The real server
+  still decides entitlement and allocation. It filters active whole games,
+  prioritizes native PS5 license, deduplicates, limits response/page counts,
+  and shows the result using d-pad navigation. HTTP refusal is surfaced,
+  never bypassed. PLUS cancels before/during requests.
+- Allocation response parser (not wired to live session lifecycle) converts
+  ready IPv4 slots into the real engine configuration, rejects reserved
+  addresses and invalid handshake material, and handles queue/migration.
+  Host tests passed: 6/6 real Rust/libsodium allocation tests; owned-library
+  fixtures and HTTP preflight; 25 OAuth tests. No Sony account or live
+  service access used.
+- cJSON 1.7.19 is vendored in third_party/cjson under its MIT license;
+  original upstream blob hashes recorded there. Native link now includes
+  the SDK libcurl (system TLS trust). 0.0.7 final link pending CI.

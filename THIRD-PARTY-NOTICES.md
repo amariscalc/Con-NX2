@@ -192,3 +192,9 @@ These are not part of Con's own code: they are carried with it as separate libra
 | Microsoft Visual C++ runtime | Windows | Microsoft Visual C++ Redistributable terms |
 | LLVM libc++ (`libc++_shared.so`) | Android | Apache License 2.0 with LLVM Exceptions |
 | Inter 4.1 font — The Inter Project Authors | Windows | SIL Open Font License 1.1 (`Inter.txt`) |
+
+
+## Con-NX2 additions
+
+- cJSON v1.7.19, Dave Gamble and contributors, MIT: see [license](ports/con-nx2/third_party/cjson/LICENSE). Original source: https://github.com/DaveGamble/cJSON/tree/v1.7.19.
+- devkitPro switch-curl (curl license), supplied by the SDK. No changes to the library. See https://curl.se/docs/copyright.html.

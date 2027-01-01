@@ -24,16 +24,19 @@ jobs:
         run: |
           set -euxo pipefail
           apt-get update
-          apt-get install -y --no-install-recommends git curl ca-certificates build-essential cmake python3 pkg-config ffmpeg patch
+          apt-get install -y --no-install-recommends git curl ca-certificates build-essential cmake python3 pkg-config ffmpeg patch libcurl4-openssl-dev
           git clone https://github.com/ouncebrew/ounce-devkit.git /tmp/ounce-devkit
           git -C /tmp/ounce-devkit checkout --detach 707bcc9f2ce4042bd34eff03b6d3f7eb2670aa2b
           sh /tmp/ounce-devkit/install.sh
-          dkp-pacman -Sy --needed --noconfirm devkitA64 switch-ffmpeg switch-libsodium
+          dkp-pacman -Sy --needed --noconfirm devkitA64 switch-ffmpeg switch-libsodium switch-curl
           curl --proto '=https' --tlsv1.2 -fsS https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: Check standalone OAuth callback parsing
         shell: bash
         run: cc -std=c11 -O2 -Wall -Wextra -Werror ports/con-nx2/con_oauth.c tests/test_con_oauth.c -o /tmp/con-oauth-test && /tmp/con-oauth-test
+      - name: Test owned-library parsing and HTTP guards
+        shell: bash
+        run: sh tests/test_con_catalog.sh
       - name: Build ARM64 engine, audit ABI and link experimental NROs
         shell: bash
         run: |

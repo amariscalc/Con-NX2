@@ -4,6 +4,8 @@
 #include "con_player_nx2.h"
 #include "con_oauth_nx2.h"
 #include "con_oauth.h"
+#include "con_catalog.h"
+#include "con_http.h"
 #include <arpa/inet.h>
 #include <poll.h>
 #include <stdio.h>
@@ -59,7 +61,7 @@ done:
     return ok;
 }
 static int choose(PadState *pad){
-    printf("\x1b[2J\x1b[HCon NX2 0.0.6 - experimental\n\nA: Standalone PlayStation sign-in (experimental)\nY: Optional desktop-authorized diagnostic\nX: Offline encrypted LAN pairing test\nPLUS: Exit\n\nNo PSN credentials are entered on Switch.\n");
+    printf("\x1b[2J\x1b[HCon NX2 0.0.7 - experimental\n\nA: Standalone PlayStation sign-in and library (experimental)\nY: Optional desktop-authorized diagnostic\nX: Offline encrypted LAN pairing test\nPLUS: Exit\n\nSign in only in the system Sony browser.\n");
     while(appletMainLoop()){
         padUpdate(pad);uint64_t b=padGetButtonsDown(pad);
         if(b&HidNpadButton_Plus)return -1;
@@ -71,11 +73,54 @@ static int choose(PadState *pad){
     return -1;
 }
 static void result_screen(PadState *pad,const char *result){
-    printf("\x1b[2J\x1b[HCon NX2 0.0.6\n\n%s\n\nLog: /switch/con-nx2/client.log\nPLUS: Exit\n",result);
+    printf("\x1b[2J\x1b[HCon NX2 0.0.7\n\n%s\n\nLog: /switch/con-nx2/client.log\nPLUS: Exit\n",result);
     while(appletMainLoop()){
         padUpdate(pad);if(padGetButtonsDown(pad)&HidNpadButton_Plus)break;
         consoleUpdate(NULL);svcSleepThread(16000000);
     }
+}
+static int catalog_cancel(void *user){
+    PadState *pad=user;if(!appletMainLoop())return 1;padUpdate(pad);return (padGetButtonsDown(pad)&HidNpadButton_Plus)!=0;
+}
+static void catalog_list(PadState *pad,const ConCatalog *c){
+    size_t selected=0;int redraw=1;
+    while(appletMainLoop()){
+        if(redraw){
+            printf("\x1b[2J\x1b[HPS5 owned library candidates: %zu\nCloud availability not validated.\n\n",c->count);
+            size_t base=selected/12*12;
+            for(size_t i=base;i<c->count&&i<base+12;i++)printf("%s %.76s\n",i==selected?">":" ",c->titles[i].name);
+            printf("\nD-pad: select | PLUS: exit\nNo game launch yet.\n");consoleUpdate(NULL);redraw=0;
+        }
+        padUpdate(pad);uint64_t b=padGetButtonsDown(pad);
+        if(b&HidNpadButton_Plus)break;
+        if((b&HidNpadButton_Up)&&selected){selected--;redraw=1;}
+        if((b&HidNpadButton_Down)&&selected+1<c->count){selected++;redraw=1;}
+        if((b&HidNpadButton_Left)&&selected){selected=selected>=12?selected-12:0;redraw=1;}
+        if((b&HidNpadButton_Right)&&selected+1<c->count){selected=selected+12<c->count?selected+12:c->count-1;redraw=1;}
+        svcSleepThread(16000000);
+    }
+}
+static void standalone(PadState *pad,FILE *log){
+    char *token=calloc(1,CN_AUTH_VALUE);ConCatalog catalog={0};
+    if(!token){result_screen(pad,"Not enough memory.");return;}
+    consoleExit(NULL);
+    int rc=con_native_authenticate(token,CN_AUTH_VALUE,log);
+    consoleInit(NULL);
+    if(rc!=CN_AUTH_OK){
+        result_screen(pad,rc==CN_AUTH_DENIED?"Sony refused authorization. See log.":rc==CN_AUTH_CANCEL?"Browser closed before callback. See log.":"Native browser/callback failed. See log.");
+    }else{
+        printf("\x1b[2J\x1b[HLoading your PS5 owned library...\nPLUS: cancel\n");consoleUpdate(NULL);
+        int sockets=R_SUCCEEDED(socketInitializeDefault());int http=sockets&&con_http_start()==0;
+        ConHttp h={.token=token,.log=log,.cancel=catalog_cancel,.user=pad};
+        rc=http?con_catalog_fetch(&catalog,con_http_entitlement_page,&h):CN_CAT_NETWORK;
+        sodium_memzero(token,CN_AUTH_VALUE);
+        if(http)con_http_stop();
+        if(sockets)socketExit();
+        if(log){fprintf(log,"Owned library result %d candidates %zu\n",rc,catalog.count);fflush(log);}
+        if(rc==CN_CAT_OK)catalog_list(pad,&catalog);
+        else result_screen(pad,rc==CN_CAT_DENIED?"Entitlement access denied. Sign in again.":rc==CN_CAT_CANCEL?"Library request cancelled.":rc==CN_CAT_LIMIT?"Library exceeded diagnostic safety limit.":"Library request failed. See log.");
+    }
+    sodium_memzero(token,CN_AUTH_VALUE);free(token);con_catalog_clear(&catalog);
 }
 int main(void){
     consoleInit(NULL);padConfigureInput(1,HidNpadStyleSet_NpadStandard);
@@ -84,15 +129,11 @@ int main(void){
     FILE *f=fopen("sdmc:/switch/con-nx2/client.log","w");
     ConTicket *t=calloc(1,sizeof(*t));ConNx2 *s=NULL;ConPlayer *p=NULL;
     int mode=choose(&pad);
-    if(f){fprintf(f,"Con NX2 0.0.6; engine ABI %u; mode %d\n",con_engine_abi_version(),mode);fflush(f);}
+    if(f){fprintf(f,"Con NX2 0.0.7; engine ABI %u; mode %d\n",con_engine_abi_version(),mode);fflush(f);}
     if(mode==2){
-        consoleExit(NULL);
-        int rc=con_native_auth_probe(f);
+        standalone(&pad,f);
         if(f)fclose(f);
-        free(t);
-        consoleInit(NULL);
-        result_screen(&pad,rc==CN_AUTH_OK?"Native sign-in and entitlement grant callbacks validated. Streaming not implemented in this mode yet.":rc==CN_AUTH_DENIED?"Sony refused the authorization. See log.":rc==CN_AUTH_CANCEL?"Browser closed before callback. See log.":"Native browser/callback failed. See log.");
-        consoleExit(NULL);return 0;
+        free(t);consoleExit(NULL);return 0;
     }
     int socket_ok=mode>=0&&R_SUCCEEDED(socketInitializeDefault());
     int paired=mode>=0&&t&&socket_ok&&pairing(t,&pad,mode,f)==0;

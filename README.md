@@ -4,21 +4,23 @@ Experimental independent PlayStation Plus Cloud Gaming client for Nintendo Switc
 
 **Goal:** run directly on Switch 2; no desktop or physical PlayStation required. A legitimate account with the appropriate subscription, entitlement, and service availability is required. This is a work in progress, not a working standalone cloud service client yet.
 
-## Current development — 0.0.6
+## Current development — 0.0.7
 
-- Real Con Rust engine cross-compiled for ARM64/libounce, Opus, FFmpeg H.264/HEVC playback, audio and input adapter. Earlier 0.0.5 native link and 64/64 ABI checks passed; the 0.0.6 native C files cross-compile.
+- Real Con Rust engine cross-compiled for ARM64/libounce, Opus, FFmpeg H.264/HEVC playback, audio and input adapter. Earlier 0.0.5 native link and 64/64 ABI checks passed; the 0.0.6 native NRO linked successfully in Actions run 53168503115.
 - Earlier hardware media benchmark: 59.43 fps H.264 and 59.29 fps HEVC with local 720p test patterns, not a real cloud game.
-- Native system browser OAuth experiment (A): fresh CSRF state, exact callback validation, account and commerce grant. 25/25 host checks passed. Browser callback and cookie continuity are not yet verified on a console; the standalone HTTP catalogue and allocation flow are still missing.
+- Native system browser OAuth experiment (A): fresh CSRF state, exact callback validation, account and commerce grant. 25/25 host checks passed. Browser callback and cookie continuity are not yet verified on a console. The native A flow now retains the commerce token only in memory and requests the paginated owned PS5 entitlement library via TLS-validated libcurl, displays candidates and wipes the token. Mock tests cover active whole-game filtering, deduplication, malformed data, pagination and cancellation. The actual service response has not been tested.
+- Allocation response parser now handles queue, migration and ready slots, validating address, handshake key and bounds before constructing the real engine configuration; 6/6 real-Rust/libsodium host cases pass. The service session allocation state machine and actual launch are still outstanding.
 - Optional diagnostic paths: Y = desktop-authorized stream, X = account-free encrypted LAN transport test (no engine connection). 14/14 host ticket checks passed. These are not requirements for the planned standalone client.
 - Privacy-safe diagnostic log: `/switch/con-nx2/client.log`. Never share a pairing key or callback URL.
 
 ## Build and test
 
-See [port details](ports/con-nx2/README.md) for SDK requirements and pinned dependencies. The [native workflow](.github/workflows/native.yml) builds test artifacts, not public releases.
+See [port details](ports/con-nx2/README.md) for SDK requirements and pinned dependencies. The [native workflow](.github/workflows/native.yml) builds test artifacts, not public releases. 0.0.7 full native linkage is pending CI.
 
 ```sh
 cc -std=c11 -O2 -Wall -Wextra -Werror ports/con-nx2/con_oauth.c tests/test_con_oauth.c -o /tmp/con-oauth-test
 /tmp/con-oauth-test
+sh tests/test_con_catalog.sh
 sh ports/con-nx2/build-client-all.sh /path/to/new-build-directory
 ```
 
