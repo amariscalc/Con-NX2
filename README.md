@@ -4,11 +4,17 @@ Experimental independent PlayStation Plus Cloud Gaming client for Nintendo Switc
 
 **Goal:** run directly on Switch 2; no desktop or physical PlayStation required. A legitimate account with the appropriate subscription, entitlement, and service availability is required. This is a work in progress, not a working standalone cloud service client yet.
 
-## Standalone mode · 0.0.8
+## 0.0.9 experimental · phone network test
+
+Press **B** on the main menu. On a phone using the same trusted Wi-Fi, scan the QR with the camera and open the local HTTP link. A successful response confirms local connectivity. The link expires after two minutes or one successful request. **PLUS** cancels. The test only binds to a private IPv4 address. It uses no Sony credentials and cannot authenticate a PSN account. The **A** path still needs the Switch browser. QR rendering uses [Project Nayuki v1.8.0](https://github.com/nayuki/QR-Code-generator/tree/v1.8.0/c) under the MIT license reproduced in the source files.
+
+The [NUPlay preview](https://github.com/amariscalc/NUPlay/tree/test/cloud-con-008) reads the [experimental channel](https://github.com/amariscalc/Con-NX2/blob/downloads/con-008/preview/channel.txt). Replace the earlier fixed NUPlay build once, open Cloud Gaming, select PS Plus Cloud Gaming and press **X**, **Y** to refresh and **A** to confirm. The manager checks the version, size, SHA-256 and Switch 2 marker. The standard NUPlay branch remains stable-only.
+
+## Standalone mode · introduced in 0.0.8
 
 **Experimental build status.** The [0.0.8 build](https://github.com/amariscalc/Con-NX2/actions/runs/53171778535) passed on retry with 64/64 ABI checks, Switch 2 OUN0 and NACP 0.0.8. The SDK server may intermittently return HTTP 403. Version 0.0.7 passed native linking. The 0.0.8 host tests passed 25 OAuth cases and seven simulated sessions. A separate Rust and FFmpeg test decoded 240 local frames. Live sign-in and cloud playback on Switch 2 remain unverified.
 
-1. With an experimental build, copy `con-nx2.nro` to `/switch/con-nx2/` and open it from hbmenu. NUPlay will offer downloads once a compatible stable release is available.
+1. With an experimental build, copy `con-nx2.nro` to `/switch/con-nx2/` and open it from hbmenu. Standard NUPlay will offer downloads once a compatible stable release is available.
 2. Press **A** and sign in through the system browser. The standalone path requires no PC or personal PS5.
 3. Select an owned PS5 title with the D-pad and press **A**. Sony determines eligibility. The client requests 720p SDR and leaves any existing session running.
 4. Press **PLUS** to cancel during the queue or **L + R + PLUS** to stop playback. If a request fails, check `/switch/con-nx2/client.log` and report the stage and result code only.
@@ -36,7 +42,7 @@ sh ports/con-nx2/build-client-all.sh /path/to/new-build-directory
 
 ## NUPlay integration
 
-The intended first stable release will expose `con-nx2.nro` and `SHA256SUMS` as release assets, including corresponding source and notices. NUPlay will install into `/switch/con-nx2/con-nx2.nro`, verify checksum and Switch 2 OUN0, and offer updates through its existing manager. Experimental builds are not stable releases and must not be automatically offered.
+The intended first stable release will expose `con-nx2.nro` and `SHA256SUMS` as release assets, including corresponding source and notices. NUPlay will install into `/switch/con-nx2/con-nx2.nro`, verify checksum and Switch 2 OUN0, and offer updates through its existing manager. Only the separate test branch offers previews.
 
 ## License and credits
 
