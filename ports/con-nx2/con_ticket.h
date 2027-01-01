@@ -12,4 +12,5 @@ void con_ticket_clear(ConTicket *);
 int con_ticket_receive(ConTicket *,int fd,const uint8_t *,unsigned timeout_ms);
 /* Separate authenticated test magic, never a playable allocation. */
 int con_ticket_receive_test(ConTicket *,int fd,const uint8_t *,unsigned timeout_ms);
+int con_public_ipv4(const uint8_t *);
 #endif

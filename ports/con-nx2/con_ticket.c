@@ -14,7 +14,7 @@ extern void sodium_memzero(void *,size_t);
 static unsigned r16(const uint8_t *p){return ((unsigned)p[0]<<8)|p[1];}
 static uint32_t r32(const uint8_t *p){return ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|p[3];}
 void con_ticket_clear(ConTicket *t){if(t)sodium_memzero(t,sizeof(*t));}
-static int public_address(const uint8_t *a){
+int con_public_ipv4(const uint8_t *a){
     return a[0]>0&&a[0]<224&&a[0]!=10&&a[0]!=127&&
         !(a[0]==169&&a[1]==254)&&!(a[0]==172&&a[1]>=16&&a[1]<=31)&&
         !(a[0]==192&&(a[1]==168||a[1]==0||(a[1]==88&&a[2]==99)))&&
@@ -32,7 +32,7 @@ static int open_mode(ConTicket *t,const uint8_t *cipher,size_t n,const uint8_t *
     if(test){
         const uint8_t test_ip[]={192,0,2,1};
         if(memcmp(p,"CNX2TST1",8)||memcmp(p+8,test_ip,4))goto done;
-    }else if(memcmp(p,"CNX2T001",8)||!public_address(p+8))goto done;
+    }else if(memcmp(p,"CNX2T001",8)||!con_public_ipv4(p+8))goto done;
     unsigned port=r16(p+12),prefix=p[14],ps5=p[15],mi=r16(p+16),mo=r16(p+18);
     uint32_t rtt=r32(p+20);
     unsigned sid=r16(p+24),spec=r16(p+26);

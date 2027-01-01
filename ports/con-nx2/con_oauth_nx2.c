@@ -12,7 +12,7 @@ static int random_hex(char *out,size_t bytes){
 /* Public client IDs from upstream Con's SonyClients.swift, not account secrets. */
 static const char account_client[]="09515159-7237-4370-9b40-3806e67c0891";
 static const char entitlement_client[]="dc523cc2-b51b-4190-bff0-3397c06871b3";
-static int browser_grant(int kind,const char *client,const char *device,char *token,size_t cap,FILE *log){
+int con_browser_grant(int kind,const char *client,const char *device,char *token,size_t cap,FILE *log){
     char state[CN_AUTH_STATE],url[CN_AUTH_URL],*returned=calloc(1,CN_AUTH_VALUE),*value=calloc(1,CN_AUTH_VALUE);
     WebCommonConfig *cfg=calloc(1,sizeof(*cfg));WebCommonReply *reply=calloc(1,sizeof(*reply));
     int status=CN_AUTH_BROWSER;Result r=0;WebExitReason exit_reason=WebExitReason_ExitButton;
@@ -36,11 +36,11 @@ done:
     if(cfg){sodium_memzero(cfg,sizeof(*cfg));free(cfg);}if(reply){sodium_memzero(reply,sizeof(*reply));free(reply);}
     return status;
 }
-int con_native_authenticate(char *token,size_t cap,FILE *log){
+int con_native_authenticate(char device[49],char *token,size_t cap,FILE *log){
     if(!token||!cap)return CN_AUTH_INVALID;
     sodium_memzero(token,cap);
-    char device[49];if(random_hex(device,24))return CN_AUTH_BROWSER;
-    int r=browser_grant(CN_AUTH_ACCOUNT,account_client,device,NULL,0,log);
-    if(r==CN_AUTH_OK)r=browser_grant(CN_AUTH_ENTITLEMENT,entitlement_client,device,token,cap,log);
-    sodium_memzero(device,sizeof(device));return r;
+    if(random_hex(device,24))return CN_AUTH_BROWSER;
+    int r=con_browser_grant(CN_AUTH_ACCOUNT,account_client,device,NULL,0,log);
+    if(r==CN_AUTH_OK)r=con_browser_grant(CN_AUTH_ENTITLEMENT,entitlement_client,device,token,cap,log);
+    return r;
 }

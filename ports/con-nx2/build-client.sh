@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the EXPERIMENTAL desktop-authorized direct streaming client, not a release.
+# Build the EXPERIMENTAL standalone and desktop-authorized direct streaming client, not a release.
 set -eu
 [ "$#" = 3 ] || { echo "Usage: $0 GENERATED_CON_ENGINE_HEADER_DIRECTORY ARM64_ENGINE_ARCHIVE NEW_OUTPUT_DIRECTORY" >&2; exit 2; }
 : "${DEVKITPRO:?Set DEVKITPRO}"
@@ -13,7 +13,7 @@ aarch64-none-elf-readelf -h "$archive" | awk '/Machine:/ { n++; if ($2 != "AArch
 mkdir -- "$3"
 out=$(realpath "$3")
 portlibs="$DEVKITPRO/portlibs/switch"
-for f in con_nx2 con_horizon_shim con_media con_output_nx2 con_player_core con_player_nx2 con_ticket con_allocation con_oauth con_oauth_nx2 con_catalog con_http con_client_nx2; do
+for f in con_nx2 con_horizon_shim con_media con_output_nx2 con_player_core con_player_nx2 con_ticket con_allocation con_oauth con_oauth_nx2 con_catalog con_http con_session con_client_nx2; do
     aarch64-none-elf-gcc -std=gnu11 -Wall -Wextra -Werror -O2 -mcpu=cortex-a78c+crypto -mtp=soft -fPIE -ffunction-sections -fdata-sections -D__SWITCH__ -D__SWITCH2__ -I"$inc" -I"$root" -isystem "$DEVKITPRO/libounce/include" -isystem "$portlibs/include" -c "$root/$f.c" -o "$out/$f.o"
 done
 aarch64-none-elf-gcc -std=gnu11 -O2 -mcpu=cortex-a78c+crypto -mtp=soft -fPIE -ffunction-sections -fdata-sections -DCJSON_NESTING_LIMIT=32 -c "$root/third_party/cjson/cJSON.c" -o "$out/cJSON.o"
@@ -21,6 +21,6 @@ aarch64-none-elf-gcc -specs="$DEVKITPRO/libounce/switch.specs" -mcpu=cortex-a78c
     "$out"/*.o -L"$portlibs/lib" -L"$DEVKITPRO/libounce/lib" \
     -Wl,--start-group "$archive" -lavcodec -lswscale -lavutil -lswresample -ldav1d -lcurl -lz -lsodium -lounce -lm -lc -lgcc -Wl,--end-group -o "$out/client.elf"
 test -z "$(aarch64-none-elf-nm -u "$out/client.elf")"
-nacptool --create "Con NX2 Experimental Client" "NUPlay" "0.0.7" "$out/client.nacp"
+nacptool --create "Con NX2 Experimental Client" "NUPlay" "0.0.8" "$out/client.nacp"
 elf2nro "$out/client.elf" "$out/con-nx2.nro" --nacp="$out/client.nacp"
-python3 "$root/verify-probe.py" "$out/con-nx2.nro" 0.0.7
+python3 "$root/verify-probe.py" "$out/con-nx2.nro" 0.0.8

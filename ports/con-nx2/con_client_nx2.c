@@ -1,5 +1,4 @@
-/* Experimental direct streaming client: desktop Con authorizes/account/allocates.
- * Switch receives an authenticated one-use session ticket, never PSN credentials. */
+#include "con_session.h"
 #include "con_ticket.h"
 #include "con_player_nx2.h"
 #include "con_oauth_nx2.h"
@@ -61,7 +60,7 @@ done:
     return ok;
 }
 static int choose(PadState *pad){
-    printf("\x1b[2J\x1b[HCon NX2 0.0.7 - experimental\n\nA: Standalone PlayStation sign-in and library (experimental)\nY: Optional desktop-authorized diagnostic\nX: Offline encrypted LAN pairing test\nPLUS: Exit\n\nSign in only in the system Sony browser.\n");
+    printf("\x1b[2J\x1b[HCon NX2 0.0.8 - experimental\n\nA: Standalone PlayStation sign-in and library (experimental)\nY: Optional desktop-authorized diagnostic\nX: Offline encrypted LAN pairing test\nPLUS: Exit\n\nSign in only in the system Sony browser.\n");
     while(appletMainLoop()){
         padUpdate(pad);uint64_t b=padGetButtonsDown(pad);
         if(b&HidNpadButton_Plus)return -1;
@@ -73,7 +72,7 @@ static int choose(PadState *pad){
     return -1;
 }
 static void result_screen(PadState *pad,const char *result){
-    printf("\x1b[2J\x1b[HCon NX2 0.0.7\n\n%s\n\nLog: /switch/con-nx2/client.log\nPLUS: Exit\n",result);
+    printf("\x1b[2J\x1b[HCon NX2 0.0.8\n\n%s\n\nLog: /switch/con-nx2/client.log\nPLUS: Exit\n",result);
     while(appletMainLoop()){
         padUpdate(pad);if(padGetButtonsDown(pad)&HidNpadButton_Plus)break;
         consoleUpdate(NULL);svcSleepThread(16000000);
@@ -82,29 +81,57 @@ static void result_screen(PadState *pad,const char *result){
 static int catalog_cancel(void *user){
     PadState *pad=user;if(!appletMainLoop())return 1;padUpdate(pad);return (padGetButtonsDown(pad)&HidNpadButton_Plus)!=0;
 }
-static void catalog_list(PadState *pad,const ConCatalog *c){
+static int catalog_list(PadState *pad,const ConCatalog *c){
     size_t selected=0;int redraw=1;
     while(appletMainLoop()){
         if(redraw){
             printf("\x1b[2J\x1b[HPS5 owned library candidates: %zu\nCloud availability not validated.\n\n",c->count);
             size_t base=selected/12*12;
             for(size_t i=base;i<c->count&&i<base+12;i++)printf("%s %.76s\n",i==selected?">":" ",c->titles[i].name);
-            printf("\nD-pad: select | PLUS: exit\nNo game launch yet.\n");consoleUpdate(NULL);redraw=0;
+            printf("\nD-pad: select | A: request stream | PLUS: exit\n");consoleUpdate(NULL);redraw=0;
         }
         padUpdate(pad);uint64_t b=padGetButtonsDown(pad);
         if(b&HidNpadButton_Plus)break;
+        if((b&HidNpadButton_A)&&c->count)return (int)selected;
         if((b&HidNpadButton_Up)&&selected){selected--;redraw=1;}
         if((b&HidNpadButton_Down)&&selected+1<c->count){selected++;redraw=1;}
         if((b&HidNpadButton_Left)&&selected){selected=selected>=12?selected-12:0;redraw=1;}
         if((b&HidNpadButton_Right)&&selected+1<c->count){selected=selected+12<c->count?selected+12:c->count-1;redraw=1;}
         svcSleepThread(16000000);
     }
+    return -1;
 }
-static void standalone(PadState *pad,FILE *log){
-    char *token=calloc(1,CN_AUTH_VALUE);ConCatalog catalog={0};
-    if(!token){result_screen(pad,"Not enough memory.");return;}
+static int queue_wait(int state,const ConQueueInfo *q,void *user){
+    printf("\x1b[2J\x1b[H");
+    if(state==CN_ALLOC_MIGRATING){
+        printf("Moving game data");
+        if(q->migration_percent>=0)printf(" %d%%",q->migration_percent);
+    }else{
+        printf("Waiting for a server");
+        if(q->position>=0)printf("   Position: %d",q->position);
+        if(q->wait_seconds>=0)printf("   Estimated wait: %d s",q->wait_seconds);
+    }
+    printf("\n");
+    printf("PLUS: cancel\n");consoleUpdate(NULL);
+    for(int i=0;i<q->poll_seconds*1000;i+=16){
+        if(catalog_cancel(user))return 1;
+        svcSleepThread(16000000);
+    }
+    return 0;
+}
+static int grant(int kind,const char *client,const char *device,char *value,size_t cap,FILE *log){
     consoleExit(NULL);
-    int rc=con_native_authenticate(token,CN_AUTH_VALUE,log);
+    int rc=con_browser_grant(kind,client,device,value,cap,log);
+    consoleInit(NULL);
+    printf("Preparing stream... PLUS: cancel\n");consoleUpdate(NULL);
+    return rc;
+}
+static int standalone(PadState *pad,FILE *log,ConTicket *ticket){
+    char device[49]={0};int ready=0;
+    char *token=calloc(1,CN_AUTH_VALUE);ConCatalog catalog={0};
+    if(!token||!ticket){free(token);result_screen(pad,"Not enough memory.");return 0;}
+    consoleExit(NULL);
+    int rc=con_native_authenticate(device,token,CN_AUTH_VALUE,log);
     consoleInit(NULL);
     if(rc!=CN_AUTH_OK){
         result_screen(pad,rc==CN_AUTH_DENIED?"Sony refused authorization. See log.":rc==CN_AUTH_CANCEL?"Browser closed before callback. See log.":"Native browser/callback failed. See log.");
@@ -114,13 +141,29 @@ static void standalone(PadState *pad,FILE *log){
         ConHttp h={.token=token,.log=log,.cancel=catalog_cancel,.user=pad};
         rc=http?con_catalog_fetch(&catalog,con_http_entitlement_page,&h):CN_CAT_NETWORK;
         sodium_memzero(token,CN_AUTH_VALUE);
-        if(http)con_http_stop();
-        if(sockets)socketExit();
+        h.token=NULL;
         if(log){fprintf(log,"Owned library result %d candidates %zu\n",rc,catalog.count);fflush(log);}
-        if(rc==CN_CAT_OK)catalog_list(pad,&catalog);
+        if(rc==CN_CAT_OK){
+            int choice=catalog_list(pad,&catalog);
+            if(choice>=0){
+                const SessionOps ops={con_service_request,grant,con_cloud_probe_run,millis,queue_wait};
+                printf("\x1b[2J\x1b[HRequesting cloud session... PLUS: cancel\n");consoleUpdate(NULL);
+                rc=con_session_launch(&ops,&h,device,catalog.titles[choice].license,ticket);
+                ready=rc==CN_ALLOC_READY;
+                if(log){fprintf(log,"Standalone allocation result %d\n",rc);fflush(log);}
+                if(!ready)result_screen(pad,rc==SESSION_BUSY?"Another session is active. It was left running.":
+                    rc==NO_CENTER?"No reachable cloud data center.":rc==QUEUE_TIMEOUT?"Queue timed out after 15 minutes.":
+                    rc==CN_CAT_CANCEL||rc==CN_AUTH_CANCEL?"Request cancelled.":
+                    rc==CN_CAT_DENIED||rc==CN_AUTH_DENIED?"Cloud authorization denied.":"Cloud session unavailable. See log.");
+            }
+        }
         else result_screen(pad,rc==CN_CAT_DENIED?"Entitlement access denied. Sign in again.":rc==CN_CAT_CANCEL?"Library request cancelled.":rc==CN_CAT_LIMIT?"Library exceeded diagnostic safety limit.":"Library request failed. See log.");
+        if(http)con_http_stop();
+        if(sockets&&!ready)socketExit();
     }
+    sodium_memzero(device,sizeof(device));
     sodium_memzero(token,CN_AUTH_VALUE);free(token);con_catalog_clear(&catalog);
+    return ready;
 }
 int main(void){
     consoleInit(NULL);padConfigureInput(1,HidNpadStyleSet_NpadStandard);
@@ -129,20 +172,19 @@ int main(void){
     FILE *f=fopen("sdmc:/switch/con-nx2/client.log","w");
     ConTicket *t=calloc(1,sizeof(*t));ConNx2 *s=NULL;ConPlayer *p=NULL;
     int mode=choose(&pad);
-    if(f){fprintf(f,"Con NX2 0.0.7; engine ABI %u; mode %d\n",con_engine_abi_version(),mode);fflush(f);}
-    if(mode==2){
-        standalone(&pad,f);
+    if(f){fprintf(f,"Con NX2 0.0.8; engine ABI %u; mode %d\n",con_engine_abi_version(),mode);fflush(f);}
+    if(mode==2&&!standalone(&pad,f,t)){
         if(f)fclose(f);
         free(t);consoleExit(NULL);return 0;
     }
-    int socket_ok=mode>=0&&R_SUCCEEDED(socketInitializeDefault());
-    int paired=mode>=0&&t&&socket_ok&&pairing(t,&pad,mode,f)==0;
+    int socket_ok=mode==2||(mode>=0&&R_SUCCEEDED(socketInitializeDefault()));
+    int paired=mode==2||(mode>=0&&t&&socket_ok&&pairing(t,&pad,mode,f)==0);
     const char *result=mode<0?"Cancelled.":!socket_ok?"Network initialization failed.":!paired?"Pairing cancelled or timed out.":"Session ended.";
     if(mode==1&&paired){
         result="PASS: encrypted offline handoff accepted. No PlayStation connection attempted.";
         if(f)fprintf(f,"Offline encrypted LAN pairing PASS; engine not started.\n");
     }
-    int streaming=mode==0&&paired;
+    int streaming=(mode==0||mode==2)&&paired;
     if(streaming){
         consoleExit(NULL);
         s=con_nx2_create();

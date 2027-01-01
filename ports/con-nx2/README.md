@@ -344,4 +344,27 @@ https://github.com/amariscalc/Con-NX2.
   service access used.
 - cJSON 1.7.19 is vendored in third_party/cjson under its MIT license;
   original upstream blob hashes recorded there. Native link now includes
-  the SDK libcurl (system TLS trust). 0.0.7 final link pending CI.
+  the SDK libcurl (system TLS trust). 0.0.7 final link passed in Actions run 53170637660.
+
+## 0.0.8 — standalone session and player integration
+
+This supersedes earlier limitations about the desktop and missing HTTP path.
+Choose A, sign in through the browser, select an owned PS5 candidate and press A.
+Cloud and streaming grants share the ephemeral device ID. Commerce credentials
+are cleared before session creation. The client requests a non-forced lock,
+checks public IPv4 centers, prefers the lowest measured RTT and requests 720p SDR.
+PLUS cancels during requests or queue polling. The queue budget is 15 minutes.
+L + R + PLUS stops playback. A launch requires service approval.
+
+The Switch 2 platform profile, network fields, browser callbacks, account
+eligibility and live playback remain unverified. Session tests use simulated
+HTTP, browser, probe and time callbacks with the actual engine configuration API.
+Run from the root with a matching host engine archive and header directory.
+
+```sh
+P=ports/con-nx2
+cc -std=c11 -O2 -Wall -Wextra -Werror -I"$CON_ENGINE_INCLUDE" -DCJSON_NESTING_LIMIT=32 \
+  "$P/con_session.c" "$P/con_allocation.c" "$P/con_ticket.c" "$P/third_party/cjson/cJSON.c" \
+  tests/test_con_session.c "$CON_HOST_ARCHIVE" -lsodium -lpthread -ldl -lm -lrt -lutil -o /tmp/con-session
+/tmp/con-session
+```
