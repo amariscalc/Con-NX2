@@ -27,8 +27,19 @@ jobs:
           apt-get install -y --no-install-recommends git curl ca-certificates build-essential cmake python3 pkg-config ffmpeg patch libcurl4-openssl-dev
           git clone https://github.com/ouncebrew/ounce-devkit.git /tmp/ounce-devkit
           git -C /tmp/ounce-devkit checkout --detach 707bcc9f2ce4042bd34eff03b6d3f7eb2670aa2b
-          sh /tmp/ounce-devkit/install.sh
-          dkp-pacman -Sy --needed --noconfirm devkitA64 switch-ffmpeg switch-libsodium switch-curl
+          retry_sdk() {
+            local delay
+            for delay in 10 30; do
+              if "$@"; then return 0; fi
+              echo "::warning::SDK setup failed. Retrying in ${delay}s."
+              sleep "$delay"
+            done
+            "$@"
+          }
+          # The pinned installer already synchronizes all signed package indexes.
+          retry_sdk sh /tmp/ounce-devkit/install.sh
+          retry_sdk dkp-pacman -S --needed --noconfirm devkitA64 switch-ffmpeg switch-libsodium switch-curl
+          dkp-pacman -Q libounce devkitA64 switch-ffmpeg switch-libsodium switch-curl
           curl --proto '=https' --tlsv1.2 -fsS https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: Check standalone OAuth callback parsing
