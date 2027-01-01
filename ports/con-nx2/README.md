@@ -1,4 +1,8 @@
-# Con on Switch 2 — experimental offline diagnostic NRO
+# Con-NX2 · Switch 2 client and diagnostics
+
+**Experimental build status.** The [0.0.8 build](https://github.com/amariscalc/Con-NX2/actions/runs/53171778535) stopped during SDK installation, before linking the NRO. Version 0.0.7 passed native linking. The 0.0.8 host tests passed 25 OAuth cases and seven simulated sessions. A separate Rust and FFmpeg test decoded 240 local frames. Live sign-in and cloud playback on Switch 2 remain unverified.
+
+See the [standalone session guide](#008--standalone-session-and-player-integration) below. Earlier diagnostic sections describe individual components.
 
 This separate component starts the actual [Con](https://github.com/houqai/Con-app)
 cloud engine through its published C ABI 2 and is not included in NUPlay's
@@ -7,9 +11,7 @@ build or distribution. Upstream is GPL-3.0; the reference is pinned to
 A compatible Con engine, built with its Opus support, is required.
 
 - The application must supply a legitimately allocated `ConCloudConfig`.
-  Login, account, subscription entitlement, catalogue and cloud allocation
-  are not implemented here. No keys, tokens, replay data or credential
-  collection are included.
+  The standalone client handles browser grants, owned titles and allocation outside the engine. Diagnostic builds can run offline.
 - The adapter owns the engine session, callback lifetime and two bounded
   media queues. It copies encoded video (including zeroed decoder padding)
   and decoded PCM before their borrowed pointers expire, preserves frame

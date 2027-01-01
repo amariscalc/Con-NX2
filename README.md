@@ -4,7 +4,16 @@ Experimental independent PlayStation Plus Cloud Gaming client for Nintendo Switc
 
 **Goal:** run directly on Switch 2; no desktop or physical PlayStation required. A legitimate account with the appropriate subscription, entitlement, and service availability is required. This is a work in progress, not a working standalone cloud service client yet.
 
-## Current development — 0.0.8
+## Standalone mode · 0.0.8
+
+**Experimental build status.** The [0.0.8 build](https://github.com/amariscalc/Con-NX2/actions/runs/53171778535) stopped during SDK installation, before linking the NRO. Version 0.0.7 passed native linking. The 0.0.8 host tests passed 25 OAuth cases and seven simulated sessions. A separate Rust and FFmpeg test decoded 240 local frames. Live sign-in and cloud playback on Switch 2 remain unverified.
+
+1. With an experimental build, copy `con-nx2.nro` to `/switch/con-nx2/` and open it from hbmenu. NUPlay will offer downloads once a compatible stable release is available.
+2. Press **A** and sign in through the system browser. The standalone path requires no PC or personal PS5.
+3. Select an owned PS5 title with the D-pad and press **A**. Sony determines eligibility. The client requests 720p SDR and leaves any existing session running.
+4. Press **PLUS** to cancel during the queue or **L + R + PLUS** to stop playback. If a request fails, check `/switch/con-nx2/client.log` and report the stage and result code only.
+
+## Implementation and tests
 
 - Real Con Rust engine cross-compiled for ARM64/libounce, Opus, FFmpeg H.264/HEVC playback, audio and input adapter. Earlier 0.0.5 native link and 64/64 ABI checks passed; the 0.0.6 native NRO linked successfully in Actions run 53168503115.
 - Earlier hardware media benchmark: 59.43 fps H.264 and 59.29 fps HEVC with local 720p test patterns, not a real cloud game.
